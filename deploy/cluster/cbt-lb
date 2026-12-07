@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+# RZQ EXAM — pengelola daftar server untuk load balancer Nginx. Jalankan sebagai root di server load balancer.
+#   cbt-lb install                 pasang konfigurasi Nginx LB (sekali, dari folder deploy/cluster)
+#   cbt-lb list                    tampilkan server
+#   cbt-lb add HOST[:PORT] [BOBOT] tambah/ubah server (port default 8080, bobot default 1)
+#   cbt-lb remove HOST[:PORT]      hapus server
+#   cbt-lb drain HOST[:PORT]       berhenti kirim permintaan baru ke server (perawatan)
+#   cbt-lb up HOST[:PORT]          aktifkan lagi
+#   cbt-lb weight HOST[:PORT] N    ubah bobot
+#   cbt-lb apply                   tulis ulang konfigurasi + nginx -t + reload
+#   cbt-lb check                   cek /healthz.php tiap server
+#   cbt-lb spread [N] [URL]        kirim N permintaan lewat LB dan hitung pembagian per server (header X-Served-By)
+set -euo pipefail
+CONF_DIR=/etc/cbt-lb
+LIST=$CONF_DIR/servers.list
+OUT=/etc/nginx/conf.d/cbt-upstream.conf
+HERE="$(dirname "$(readlink -f "$0")")"
+
+die() { echo "ERROR: $*" >&2; exit 1; }
+need_root() { [ "$(id -u)" -eq 0 ] || die "jalankan sebagai root (sudo)"; }
+norm() { case "$1" in *:*) echo "$1";; *) echo "$1:8080";; esac; }
+ensure_list() { mkdir -p "$CONF_DIR"; [ -f "$LIST" ] || cp "$HERE/servers.list.sample" "$LIST"; }
+
+render() {
+  local servers=0 tmp; tmp="$(mktemp)"
+  {
+    echo "# DIBUAT OTOMATIS oleh cbt-lb — jangan diedit; ubah $LIST lalu jalankan: cbt-lb apply"
+    echo "proxy_cache_path /var/cache/nginx/cbt levels=1:2 keys_zone=cbt_static:20m max_size=1g inactive=7d use_temp_path=off;"
+    echo "upstream cbt_app {"
+    echo "    least_conn;"
+    echo "    zone cbt_app 256k;"
+    while read -r addr rest; do
+      case "$addr" in ''|\#*) continue;; esac
+      servers=$((servers+1))
+      echo "    server $addr ${rest:-weight=1} max_fails=3 fail_timeout=10s;"
+    done < "$LIST"
+    echo "    keepalive 64;"
+    echo "}"
+  } > "$tmp"
+  [ "$servers" -gt 0 ] || { rm -f "$tmp"; die "daftar server kosong"; }
+  mkdir -p /var/cache/nginx/cbt
+  [ -f "$OUT" ] && cp "$OUT" "$OUT.bak" || true
+  mv "$tmp" "$OUT"; chmod 644 "$OUT"
+}
+
+apply() {
+  need_root; ensure_list; render
+  if nginx -t >/dev/null 2>&1; then
+    systemctl reload nginx && echo "OK: $(grep -c '^ *server ' "$OUT") server aktif di konfigurasi."
+  else
+    nginx -t || true
+    [ -f "$OUT.bak" ] && mv "$OUT.bak" "$OUT"
+    die "konfigurasi Nginx tidak valid; dikembalikan ke versi sebelumnya"
+  fi
+}
+
+# set_line HOST:PORT "weight=.. [down]"  (kosong = hapus)
+set_line() {
+  local addr="$1" rest="${2-__none__}" tmp; tmp="$(mktemp)"
+  grep -v -E "^[[:space:]]*${addr//./\\.}([[:space:]]|$)" "$LIST" > "$tmp" || true
+  [ "$rest" = "__none__" ] || echo "$addr $rest" >> "$tmp"
+  cat "$tmp" > "$LIST"; rm -f "$tmp"
+}
+get_rest() { awk -v a="$1" '$1==a { $1=""; sub(/^ /,""); print; exit }' "$LIST"; }
+
+cmd="${1:-help}"; shift || true
+case "$cmd" in
+  install)
+    need_root
+    apt-get install -y nginx curl >/dev/null
+    install -m 755 "$HERE/cbt-lb" /usr/local/bin/cbt-lb
+    ensure_list
+    mkdir -p /etc/nginx/snippets
+    cp "$HERE/../nginx/cbt-proxy.conf" /etc/nginx/snippets/cbt-proxy.conf
+    cp "$HERE/servers.list.sample" "$CONF_DIR/servers.list.sample" 2>/dev/null || true
+    cp "$HERE/../nginx/loadbalancer.conf" /etc/nginx/sites-available/cbt-lb
+    ln -sf /etc/nginx/sites-available/cbt-lb /etc/nginx/sites-enabled/cbt-lb
+    rm -f /etc/nginx/sites-enabled/default
+    echo "Edit $LIST (daftar server) dan /etc/nginx/sites-available/cbt-lb (server_name), lalu jalankan: cbt-lb apply";;
+  list) ensure_list; grep -v -E '^[[:space:]]*(#|$)' "$LIST" | nl -w2 -s'. ';;
+  add)    need_root; ensure_list; [ $# -ge 1 ] || die "pakai: cbt-lb add HOST[:PORT] [BOBOT]"
+          a="$(norm "$1")"; set_line "$a" "weight=${2:-1}"; apply;;
+  remove) need_root; ensure_list; [ $# -ge 1 ] || die "pakai: cbt-lb remove HOST[:PORT]"
+          set_line "$(norm "$1")"; apply;;
+  drain)  need_root; ensure_list; a="$(norm "${1:?pakai: cbt-lb drain HOST[:PORT]}")"; r="$(get_rest "$a")"; [ -n "$r" ] || die "server tidak ada di daftar"
+          case " $r " in *" down "*) ;; *) r="$r down";; esac; set_line "$a" "$r"; apply;;
+  up)     need_root; ensure_list; a="$(norm "${1:?pakai: cbt-lb up HOST[:PORT]}")"; r="$(get_rest "$a")"; [ -n "$r" ] || die "server tidak ada di daftar"
+          set_line "$a" "$(echo " $r " | sed 's/ down / /g; s/^ *//; s/ *$//')"; apply;;
+  weight) need_root; ensure_list; a="$(norm "${1:?pakai: cbt-lb weight HOST[:PORT] N}")"; w="${2:?bobot?}"; r="$(get_rest "$a")"; [ -n "$r" ] || die "server tidak ada di daftar"
+          set_line "$a" "$(echo "$r" | sed -E "s/weight=[0-9]+/weight=$w/")"; apply;;
+  apply) apply;;
+  check)
+    ensure_list; bad=0
+    while read -r addr rest; do
+      case "$addr" in ''|\#*) continue;; esac
+      code="$(curl -s -o /dev/null -m 4 -w '%{http_code}' "http://$addr/healthz.php" || true)"
+      printf '%-24s %s %s\n' "$addr" "${code:-000}" "$([ "$code" = 200 ] && echo SEHAT || { bad=1; echo BERMASALAH; })"
+    done < "$LIST"
+    exit $bad;;
+  spread)
+    n="${1:-60}"; url="${2:-http://127.0.0.1/healthz.php}"
+    for _ in $(seq "$n"); do curl -s -o /dev/null -D - -m 5 "$url" | tr -d '\r' | awk -F': ' 'tolower($1)=="x-served-by"{print $2}'; done | sort | uniq -c | sort -rn;;
+  *) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//';;
+esac
