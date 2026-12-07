@@ -1,0 +1,7 @@
+# Daftar server aplikasi untuk load balancer Nginx (dikelola dengan perintah: cbt-lb ...)
+# Format:  HOST:PORT  weight=N  [down] [backup]
+#   weight  = bobot (server lebih kuat -> angka lebih besar, mis. 2)
+#   down    = jangan kirim permintaan baru (drain/perawatan)
+#   backup  = hanya dipakai bila semua server lain mati
+10.0.0.1:8080 weight=1
+10.0.0.2:8080 weight=1
