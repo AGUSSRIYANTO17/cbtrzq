@@ -1,0 +1,26 @@
+# RZQ EXAM — dua load balancer (LB1 MASTER, LB2 BACKUP) berbagi satu IP virtual agar LB bukan titik tunggal kegagalan.
+# apt install keepalived ; salin ke /etc/keepalived/keepalived.conf di KEDUA LB (ubah state & priority di LB2), lalu systemctl enable --now keepalived
+# Arahkan DNS ujian.sekolah.sch.id ke IP virtual (10.0.0.100). Ganti "nginx" dengan "haproxy" bila memakai HAProxy.
+vrrp_script chk_lb {
+    script "/usr/bin/pgrep nginx"
+    interval 2
+    fall 2
+    rise 2
+}
+vrrp_instance CBT_VIP {
+    state MASTER            # LB2: BACKUP
+    interface eth0          # sesuaikan nama antarmuka (ip a)
+    virtual_router_id 51
+    priority 120            # LB2: 100
+    advert_int 1
+    authentication {
+        auth_type PASS
+        auth_pass GANTI123  # maks 8 karakter, sama di kedua LB
+    }
+    virtual_ipaddress {
+        10.0.0.100/24
+    }
+    track_script {
+        chk_lb
+    }
+}
