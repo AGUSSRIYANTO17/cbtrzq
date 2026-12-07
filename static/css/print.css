@@ -1,0 +1,68 @@
+/* Dokumen cetak: kop, daftar hadir, berita acara, kisi-kisi, analisis soal */
+body.doc-body { background: #e9ecef; color: #000; font-family: "Times New Roman", Times, serif; }
+.doc-toolbar { background: #fff; border-bottom: 1px solid #dee2e6; position: sticky; top: 0; z-index: 20; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.doc-scroll { overflow-x: auto; padding: 0 8px 24px; }
+.sheet { background: #fff; width: 210mm; min-height: 297mm; margin: 14px auto; padding: 14mm 16mm; box-shadow: 0 2px 10px rgba(0,0,0,.15); box-sizing: border-box; }
+.sheet.landscape { width: 297mm; min-height: 210mm; page: land; }
+@page land { size: A4 landscape; margin: 12mm 14mm; }
+
+.kop { margin-bottom: 6px; }
+.kop-table { width: 100%; border: 0; border-collapse: collapse; }
+.kop-table td { border: 0; padding: 0; }
+.kop-logo { width: 24mm; text-align: center; vertical-align: middle; }
+.kop-logo img { max-width: 22mm; max-height: 22mm; }
+.kop-text { text-align: center; vertical-align: middle; line-height: 1.25; }
+.kop-l1, .kop-l2 { font-size: 13pt; font-weight: bold; text-transform: uppercase; }
+.kop-school { font-size: 16pt; font-weight: bold; text-transform: uppercase; }
+.kop-l3 { font-size: 11pt; font-weight: bold; }
+.kop-addr { font-size: 9.5pt; }
+.kop-rule { border-top: 3px solid #000; border-bottom: 1px solid #000; height: 4px; margin-top: 6px; }
+
+.doc-title { text-align: center; font-weight: bold; font-size: 13pt; margin: 10px 0 2px; text-transform: uppercase; text-decoration: underline; }
+.doc-subtitle { text-align: center; font-size: 11pt; margin-bottom: 10px; }
+.doc-info { width: 100%; font-size: 11pt; margin-bottom: 8px; border-collapse: collapse; }
+.doc-info td { padding: 1px 4px; vertical-align: top; border: 0; }
+.doc-info td.k { width: 34mm; }
+.doc-info td.c { width: 4mm; }
+
+table.doc-table { width: 100%; border-collapse: collapse; margin: 6px 0; }
+.doc-table th, .doc-table td { border: 1px solid #000; padding: 3px 6px; font-size: 10.5pt; vertical-align: top; }
+.doc-table th { background: #efefef; text-align: center; vertical-align: middle; }
+.doc-table td.c { text-align: center; }
+.doc-table tr { page-break-inside: avoid; }
+.doc-table.compact th, .doc-table.compact td { font-size: 9.5pt; padding: 2px 4px; }
+
+.doc-text { font-size: 11.5pt; line-height: 1.55; text-align: justify; }
+.doc-text p { margin: 0 0 8px; }
+
+.sign-row { display: flex; justify-content: space-between; gap: 12px; margin-top: 18px; font-size: 11pt; page-break-inside: avoid; }
+.sign-box { flex: 1; text-align: center; }
+.sign-space { height: 62px; }
+.sign-name { font-weight: bold; text-decoration: underline; }
+
+.badge-doc { display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 9pt; font-family: system-ui, sans-serif; border: 1px solid #999; }
+.bg-good { background: #d1e7dd; } .bg-warn { background: #fff3cd; } .bg-bad { background: #f8d7da; }
+.mini-bar { height: 8px; background: #e9ecef; border-radius: 4px; overflow: hidden; min-width: 60px; }
+.mini-bar > span { display: block; height: 100%; background: #0d6efd; }
+.key-cell { background: #d1e7dd !important; font-weight: bold; }
+
+@media print {
+  body.doc-body { background: #fff; }
+  .no-print, .doc-toolbar { display: none !important; }
+  .doc-scroll { overflow: visible; padding: 0; }
+  .sheet { box-shadow: none; margin: 0; width: auto; min-height: 0; padding: 0; }
+  .page-break { page-break-after: always; }
+  @page { size: A4; margin: 14mm 16mm; }
+}
+
+/* === Multi-bahasa & rumus (v8) ===
+   unicode-bidi: plaintext = arah baca (RTL/LTR) ditentukan per paragraf dari huruf pertamanya (Arab/Ibrani rata kanan, Latin rata kiri). */
+.question-rich-content,.option-box,.passage-body,.q-text,.i18n{unicode-bidi:plaintext;text-align:start;
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Noto Naskh Arabic","Traditional Arabic","Noto Sans JP","Yu Gothic","Hiragino Sans","Meiryo","Noto Sans SC","Microsoft YaHei","Noto Sans KR","Malgun Gothic","Noto Sans Devanagari","Noto Sans Thai",sans-serif;line-height:1.7}
+[lang=ar],[lang=fa],[lang=ur],[dir=rtl]{font-family:"Noto Naskh Arabic","Traditional Arabic","Amiri","Scheherazade New","Arabic Typesetting",serif;font-size:1.12em;line-height:2}
+[lang=ja]{font-family:"Noto Sans JP","Yu Gothic","Hiragino Sans","Meiryo",sans-serif}
+[lang=zh],[lang=zh-CN]{font-family:"Noto Sans SC","Microsoft YaHei","PingFang SC",sans-serif}
+[lang=ko]{font-family:"Noto Sans KR","Malgun Gothic","Apple SD Gothic Neo",sans-serif}
+ruby{ruby-position:over}ruby rt{font-size:.55em;line-height:1}
+.katex{font-size:1.08em}.katex-display{margin:.6em 0;overflow-x:auto;overflow-y:hidden;padding:.15em 0}
+.option-box .katex-display{margin:.3em 0}
